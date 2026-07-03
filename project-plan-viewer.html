@@ -2303,11 +2303,54 @@
       height: 100%;
       display: inline-flex;
       align-items: center;
+      gap: var(--space-2);
       overflow: visible;
     }
 
     .gantt-left-header .gantt-left-header-cell {
       overflow: visible;
+    }
+
+    .gantt-left-header-cell-label {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .gantt-left-header-cell.is-task-name-header {
+      justify-content: space-between;
+    }
+
+    .gantt-outline-controls {
+      display: inline-flex;
+      flex: 0 0 auto;
+      align-items: center;
+      gap: var(--space-1);
+      margin-left: auto;
+    }
+
+    .gantt-outline-button {
+      height: 22px;
+      padding: 0 var(--space-2);
+      border: 1px solid var(--color-border-strong);
+      border-radius: var(--radius-sm);
+      color: var(--color-text-muted);
+      background: var(--color-white);
+      font-size: var(--font-size-2xs);
+      font-weight: var(--font-weight-semibold);
+      line-height: 1;
+      text-transform: none;
+      white-space: nowrap;
+    }
+
+    .gantt-outline-button:hover {
+      color: var(--color-text);
+      background: var(--color-surface);
+    }
+
+    .gantt-outline-button::after {
+      content: "";
     }
 
     .gantt-column-resizer {
@@ -3086,6 +3129,17 @@
         display: none;
       }
 
+      .gantt-outline-button {
+        width: 22px;
+        padding: 0;
+        font-size: 0;
+      }
+
+      .gantt-outline-button::after {
+        content: attr(data-compact);
+        font-size: var(--font-size-xs);
+      }
+
       .gantt-left-header span:nth-child(n+6),
       .gantt-left-row span:nth-child(n+6) {
         display: none;
@@ -3258,7 +3312,7 @@
         <span class="status-separator" aria-hidden="true"></span>
         <a class="status-item status-link" href="https://github.com/henry-gu/pm-tool" target="_blank" rel="noopener noreferrer">GitHub</a>
         <span class="status-separator" aria-hidden="true"></span>
-        <span class="status-item status-version">Version: 20260630</span>
+        <span class="status-item status-version">Version: 20260703</span>
       </div>
     </footer>
   </div>
@@ -3375,6 +3429,7 @@
           dateTo: ""
         },
         collapsedTaskIds: new Set(),
+        ganttGroupsOnly: false,
         filterPanelOpen: false,
         boardOwnerFilter: "",
         timelineGroupBy: "owner",
@@ -4422,6 +4477,7 @@
         state.project.isDirty = false;
         state.ui.selectedTaskId = null;
         state.ui.collapsedTaskIds.clear();
+        state.ui.ganttGroupsOnly = false;
         state.ui.calendarDate = "";
 
         closeTaskEditor();
@@ -5343,10 +5399,17 @@
 
     function renderGanttHeaderCell(column) {
       const span = document.createElement("span");
+      const label = document.createElement("span");
       const resizer = document.createElement("button");
 
       span.className = "gantt-left-header-cell";
-      span.textContent = column.label;
+      span.classList.toggle("is-task-name-header", column.field === "task_name");
+      label.className = "gantt-left-header-cell-label";
+      label.textContent = column.label;
+      span.append(label);
+      if (column.field === "task_name") {
+        span.append(renderGanttOutlineControls());
+      }
       resizer.type = "button";
       resizer.className = "gantt-column-resizer";
       resizer.setAttribute("aria-label", `Resize ${column.label} column`);
@@ -5354,6 +5417,33 @@
       resizer.addEventListener("mousedown", (event) => beginGanttColumnResize(event, column.field));
       span.append(resizer);
       return span;
+    }
+
+    function renderGanttOutlineControls() {
+      const controls = document.createElement("span");
+      const collapseButton = createGanttOutlineButton("Collapse", "Show group and subgroup rows only", "▶", collapseAllGanttGroups);
+      const expandButton = createGanttOutlineButton("Expand", "Show all Gantt task rows", "▼", expandAllGanttGroups);
+
+      controls.className = "gantt-outline-controls";
+      controls.append(collapseButton, expandButton);
+      return controls;
+    }
+
+    function createGanttOutlineButton(label, ariaLabel, compactLabel, onClick) {
+      const button = document.createElement("button");
+
+      button.type = "button";
+      button.className = "gantt-outline-button";
+      button.textContent = label;
+      button.title = ariaLabel;
+      button.setAttribute("aria-label", ariaLabel);
+      button.dataset.compact = compactLabel;
+      button.disabled = !hasCollapsibleGanttGroups();
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        onClick();
+      });
+      return button;
     }
 
     function renderGanttLeftRow(task) {
@@ -7462,6 +7552,10 @@
       let parentId = task._parent;
       let guard = 0;
 
+      if (state.ui.ganttGroupsOnly && !task._isGroup) {
+        return false;
+      }
+
       while (parentId && guard < 1000) {
         if (state.ui.collapsedTaskIds.has(parentId)) {
           return false;
@@ -8336,12 +8430,35 @@
     }
 
     function toggleTaskCollapse(taskId) {
+      state.ui.ganttGroupsOnly = false;
       if (state.ui.collapsedTaskIds.has(taskId)) {
         state.ui.collapsedTaskIds.delete(taskId);
       } else {
         state.ui.collapsedTaskIds.add(taskId);
       }
 
+      renderCurrentView();
+    }
+
+    function getCollapsibleGanttGroupIds() {
+      return state.project.tasks
+        .filter((task) => task._isGroup && (task._children || []).length > 0)
+        .map((task) => task.task_id);
+    }
+
+    function hasCollapsibleGanttGroups() {
+      return getCollapsibleGanttGroupIds().length > 0;
+    }
+
+    function collapseAllGanttGroups() {
+      state.ui.ganttGroupsOnly = true;
+      state.ui.collapsedTaskIds.clear();
+      renderCurrentView();
+    }
+
+    function expandAllGanttGroups() {
+      state.ui.ganttGroupsOnly = false;
+      state.ui.collapsedTaskIds.clear();
       renderCurrentView();
     }
 
