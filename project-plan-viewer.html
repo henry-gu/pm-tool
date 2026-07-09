@@ -56,6 +56,12 @@
       --priority-critical: #EF4444;
       --priority-critical-bg: #FEE2E2;
 
+      --group-level-1: #0E7490;
+      --group-level-2: #4338CA;
+      --group-level-3: #7C3AED;
+      --group-level-4: #BE185D;
+      --group-level-5: #B45309;
+
       --font-family-base: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       --font-size-2xs: 10px;
       --font-size-xs: 11px;
@@ -888,6 +894,12 @@
     .task-table tbody tr.is-cancelled .task-name-text {
       color: var(--status-cancelled);
       text-decoration: line-through;
+    }
+
+    /* 0% (not started / empty group) — mute the name so in-progress work
+       stands out. Cancelled keeps its own treatment above. */
+    .task-name-content.is-zero-progress .task-name-text {
+      color: var(--color-text-subtle);
     }
 
     .task-toggle,
@@ -1821,6 +1833,10 @@
       white-space: nowrap;
     }
 
+    .calendar-task-chip.is-zero-progress .calendar-task-name {
+      color: var(--color-text-subtle);
+    }
+
     .calendar-task-marker {
       display: inline-grid;
       place-items: center;
@@ -2464,6 +2480,12 @@
       font-weight: var(--font-weight-semibold);
     }
 
+    /* 0% (not started / empty group) — mute the name so it reads as quieter
+       than work already in progress. Cancelled keeps its own treatment below. */
+    .gantt-task-name.is-zero-progress .gantt-task-text {
+      color: var(--color-text-subtle);
+    }
+
     .gantt-task-name.is-cancelled .gantt-task-text {
       color: var(--status-cancelled);
       text-decoration: line-through;
@@ -2640,6 +2662,72 @@
     .gantt-bar.is-group {
       opacity: 0.88;
       filter: saturate(0.92);
+    }
+
+    /* ── Group hierarchy coloring (applied when a group's rolled-up completion
+       is 0%, so empty groups at different outline levels are visually
+       distinguishable). The primary differentiator is BRIGHTNESS: deeper
+       outline levels get a darker fill, so nesting depth reads as "darker =
+       deeper" without relying on hue discrimination. A same-hue edge bar in a
+       widely-spaced palette (teal/blue/violet/rose/amber) reinforces the
+       level for those who can see it. Fills stay light enough to harmonize
+       with in-progress groups. Progress semantics take over once completion
+       > 0%. ── */
+    .gantt-bar.is-group.is-level-empty {
+      color: var(--color-white);
+      filter: none;
+    }
+
+    .gantt-bar.is-group.is-level-empty[data-group-level="1"] {
+      background: color-mix(in srgb, var(--group-level-1) 22%, white);
+      box-shadow:
+        inset 3px 0 0 var(--group-level-1),
+        inset 0 0 0 1px rgba(15, 23, 42, 0.08),
+        0 1px 1px rgba(15, 23, 42, 0.08);
+    }
+
+    .gantt-bar.is-group.is-level-empty[data-group-level="2"] {
+      background: color-mix(in srgb, var(--group-level-2) 32%, white);
+      box-shadow:
+        inset 3px 0 0 var(--group-level-2),
+        inset 0 0 0 1px rgba(15, 23, 42, 0.08),
+        0 1px 1px rgba(15, 23, 42, 0.08);
+    }
+
+    .gantt-bar.is-group.is-level-empty[data-group-level="3"] {
+      background: color-mix(in srgb, var(--group-level-3) 44%, white);
+      box-shadow:
+        inset 3px 0 0 var(--group-level-3),
+        inset 0 0 0 1px rgba(15, 23, 42, 0.08),
+        0 1px 1px rgba(15, 23, 42, 0.08);
+    }
+
+    .gantt-bar.is-group.is-level-empty[data-group-level="4"] {
+      background: color-mix(in srgb, var(--group-level-4) 48%, white);
+      box-shadow:
+        inset 3px 0 0 var(--group-level-4),
+        inset 0 0 0 1px rgba(15, 23, 42, 0.08),
+        0 1px 1px rgba(15, 23, 42, 0.08);
+    }
+
+    .gantt-bar.is-group.is-level-empty[data-group-level="5"] {
+      background: color-mix(in srgb, var(--group-level-5) 64%, white);
+      box-shadow:
+        inset 3px 0 0 var(--group-level-5),
+        inset 0 0 0 1px rgba(15, 23, 42, 0.08),
+        0 1px 1px rgba(15, 23, 42, 0.08);
+    }
+
+    .gantt-bar.is-group.is-level-empty.is-selected {
+      box-shadow:
+        inset 3px 0 0 var(--group-level-1),
+        inset 0 0 0 1px rgba(15, 23, 42, 0.08),
+        0 0 0 2px rgba(31, 95, 191, 0.22),
+        0 1px 1px rgba(15, 23, 42, 0.08);
+    }
+
+    .gantt-bar.is-group.is-level-empty .bar-progress {
+      background: rgba(255, 255, 255, 0.32);
     }
 
     .gantt-bar.is-critical {
@@ -2859,6 +2947,10 @@
     .task-card.is-cancelled .task-card-title {
       color: var(--status-cancelled);
       text-decoration: line-through;
+    }
+
+    .task-card.is-zero-progress .task-card-title {
+      color: var(--color-text-subtle);
     }
 
     .task-card.is-hovered:not(.is-selected) {
@@ -3312,7 +3404,7 @@
         <span class="status-separator" aria-hidden="true"></span>
         <a class="status-item status-link" href="https://github.com/henry-gu/pm-tool" target="_blank" rel="noopener noreferrer">GitHub</a>
         <span class="status-separator" aria-hidden="true"></span>
-        <span class="status-item status-version">Version: 20260703</span>
+        <span class="status-item status-version">Version: 20260709</span>
       </div>
     </footer>
   </div>
@@ -3389,9 +3481,9 @@
       { field: "resources", label: "Resources", width: 140, minWidth: 90, maxWidth: 280 },
       { field: "percent_complete", label: "%", width: 64, minWidth: 44, maxWidth: 100 }
     ];
-    const GANTT_SCALE_MIN = 0.05;
+    const GANTT_SCALE_MIN = 0.02;
     const GANTT_SCALE_MAX = 1;
-    const GANTT_SCALE_STEP = 0.05;
+    const GANTT_SCALE_STEP = 0.02;
 
     const state = {
       project: {
@@ -5325,21 +5417,35 @@
         const status = getTaskStatus(task);
         const statusName = toKebabCase(status);
         const isIncomplete = !["completed", "cancelled"].includes(status);
+        const percentComplete = getTaskPercentComplete(task);
+        // Empty group = rolled-up completion is 0%. Show a level-coded fill so
+        // outline levels 1/2/3 (and deeper) stay distinguishable at a glance.
+        const isEmptyGroup = Boolean(task._isGroup) && percentComplete <= 0 && !isTaskCancelled(task);
+        const groupLevel = isEmptyGroup ? Math.max(1, Math.min(5, (task._depth || 0) + 1)) : 0;
 
         bar.className = "gantt-bar";
         bar.classList.toggle("is-group", task._isGroup);
+        bar.classList.toggle("is-level-empty", isEmptyGroup);
         bar.classList.toggle("is-critical", ui.showCriticalPath && !task._isGroup && criticalPath.has(task.task_id));
         bar.classList.toggle("is-cancelled", isTaskCancelled(task));
         bar.classList.toggle("is-incomplete", isIncomplete);
         bar.classList.toggle("is-selected", task.task_id === state.ui.selectedTaskId);
         bar.dataset.taskId = task.task_id;
+        if (groupLevel) {
+          bar.dataset.groupLevel = String(groupLevel);
+        }
         bar.style.left = `${leftOffset}px`;
         bar.style.top = `${top}px`;
         bar.style.width = `${width}px`;
-        bar.style.background = isIncomplete
-          ? `color-mix(in srgb, var(--status-${statusName}) 14%, white)`
-          : `var(--status-${statusName})`;
-        bar.style.setProperty("--gantt-progress-color", `color-mix(in srgb, var(--status-${statusName}) 68%, white)`);
+        // Empty groups take their level color from CSS (data-group-level).
+        // Everything else keeps the status-based fill, so progress semantics win
+        // once a group has any rolled-up completion.
+        if (!isEmptyGroup) {
+          bar.style.background = isIncomplete
+            ? `color-mix(in srgb, var(--status-${statusName}) 14%, white)`
+            : `var(--status-${statusName})`;
+          bar.style.setProperty("--gantt-progress-color", `color-mix(in srgb, var(--status-${statusName}) 68%, white)`);
+        }
         bar.title = getTaskTooltip(task);
         wireTaskHover(bar, task);
         wireTaskReorderDrag(bar, task);
@@ -5347,8 +5453,9 @@
         bar.addEventListener("dblclick", () => selectTask(task.task_id));
 
         progress.className = "bar-progress";
-        progress.style.width = `${Math.min(100, Math.max(0, getTaskPercentComplete(task)))}%`;
+        progress.style.width = `${Math.min(100, Math.max(0, percentComplete))}%`;
         bar.append(progress);
+
         chartArea.append(bar);
       });
 
@@ -5480,9 +5587,13 @@
       const dot = document.createElement("span");
       const text = document.createElement("span");
       const isCollapsed = state.ui.collapsedTaskIds.has(task.task_id);
+      // 0% (rolled-up for groups, direct for tasks) renders the name in a muted
+      // tone so not-yet-started work reads as lighter/quieter at a glance.
+      const isZeroProgress = !isTaskCancelled(task) && getTaskPercentComplete(task) <= 0;
 
       wrapper.className = "gantt-task-name";
       wrapper.classList.toggle("is-group", Boolean(task._isGroup));
+      wrapper.classList.toggle("is-zero-progress", isZeroProgress);
       wrapper.classList.toggle("is-cancelled", isTaskCancelled(task));
       wrapper.style.setProperty("--task-depth", String(task._depth || 0));
 
@@ -5777,6 +5888,7 @@
 
       card.className = "task-card";
       card.classList.toggle("is-cancelled", isTaskCancelled(task));
+      card.classList.toggle("is-zero-progress", percentComplete <= 0 && !isTaskCancelled(task));
       card.classList.toggle("is-selected", task.task_id === state.ui.selectedTaskId);
       card.draggable = true;
       card.dataset.taskId = task.task_id;
@@ -6051,6 +6163,7 @@
       button.className = `calendar-task-chip ${toKebabCase(status)}`;
       button.dataset.taskId = task.task_id;
       button.classList.toggle("is-selected", task.task_id === state.ui.selectedTaskId);
+      button.classList.toggle("is-zero-progress", getTaskPercentComplete(task) <= 0 && !isTaskCancelled(task));
 
       /* Hover: show popup after short delay */
       let hoverTimer = null;
@@ -6923,8 +7036,10 @@
       const wrapper = document.createElement("div");
       const text = document.createElement("span");
       const isCollapsed = state.ui.collapsedTaskIds.has(task.task_id);
+      const isZeroProgress = !isTaskCancelled(task) && getTaskPercentComplete(task) <= 0;
 
       wrapper.className = "task-name-content";
+      wrapper.classList.toggle("is-zero-progress", isZeroProgress);
       wrapper.style.setProperty("--task-depth", String(task._depth || 0));
 
       if (task._isGroup) {
@@ -7939,7 +8054,11 @@
       };
       const normalizedScale = clampNumber(Number(scale) || 1, GANTT_SCALE_MIN, GANTT_SCALE_MAX);
 
-      return Math.max(2, (values[zoom] || values.week) * normalizedScale);
+      // Allow sub-pixel-per-day widths so multi-year projects still fit on screen.
+      // The floor is small but non-zero so that even single-day tasks/milestones
+      // remain visible at the most compressed scales. The previous Math.max(2, ...)
+      // created a dead zone where Year/Quarter zoom ignored the scale slider entirely.
+      return Math.max(0.15, (values[zoom] || values.week) * normalizedScale);
     }
 
     function getWeekNumber(date) {
@@ -9023,6 +9142,7 @@
       }
 
       if (state.ui.currentView === "gantt") {
+        container.append(createFitToScreenButton());
         container.append(createTodayButton());
         container.append(createGanttSettingsMenu());
       }
@@ -9091,6 +9211,92 @@
       button.textContent = "Today";
       button.addEventListener("click", scrollGanttToToday);
       return button;
+    }
+
+    function createFitToScreenButton() {
+      const button = document.createElement("button");
+
+      button.type = "button";
+      button.className = "toolbar-button view-control-button";
+      button.textContent = "Fit";
+      button.title = "Scale the chart so the whole project fits the visible width";
+      button.addEventListener("click", fitGanttToScreen);
+      return button;
+    }
+
+    // Scales the Gantt chart so the entire project date range fits within the
+    // visible width of the right-hand scroll container. Picks the zoom level
+    // whose base px-per-day keeps labels readable, then derives the scale that
+    // collapses the full project into the viewport.
+    function fitGanttToScreen() {
+      const scroller = document.querySelector(".gantt-right-scroll");
+
+      if (!scroller || state.ui.currentView !== "gantt") {
+        return;
+      }
+
+      const displayTasks = getDisplayTasks(getFilteredTasks(), state.ui);
+      const range = getProjectDateRange(displayTasks, state.ui.showBaseline);
+      const totalDays = Math.max(1, daysBetween(range.start, range.end) + 1);
+      const viewportWidth = Math.max(120, scroller.clientWidth - 8);
+
+      if (displayTasks.length === 0 || totalDays <= 0) {
+        showToast("Nothing to fit yet. Open a project first.", "warning");
+        return;
+      }
+
+      // Base px-per-day for each zoom tier (must stay in sync with getPxPerDay).
+      const baseValues = { day: 44, week: 28, month: 14, quarter: 7, year: 3 };
+      // Coarse-to-fine order, used only when the current tier genuinely cannot
+      // fit the project even at the minimum scale (then we step up to a coarser tier).
+      const tiers = ["year", "quarter", "month", "week", "day"];
+
+      const currentZoom = state.ui.ganttZoom;
+      const currentBase = baseValues[currentZoom] ?? baseValues.week;
+      // Scale that collapses the whole project into the viewport at the current tier.
+      const idealScale = viewportWidth / (totalDays * currentBase);
+
+      let bestZoom = currentZoom;
+      let bestScale = clampNumber(idealScale, GANTT_SCALE_MIN, GANTT_SCALE_MAX);
+      let message = "";
+
+      if (idealScale >= GANTT_SCALE_MAX) {
+        // Project is short: even at 100% it does not fill the viewport. Keep the
+        // tier at full scale rather than inventing a wider-than-1 scale.
+        bestScale = GANTT_SCALE_MAX;
+        message = `Fit — 100% (${currentZoom}). Project is shorter than the view; staying at full scale.`;
+      } else if (idealScale > GANTT_SCALE_MIN) {
+        // Current tier fits cleanly. Just adjust the scale, keep the tier.
+        message = `Fit to screen — ${Math.round(bestScale * 100)}% (${currentZoom}).`;
+      } else {
+        // Current tier cannot fit even at the minimum scale. Step up to the
+        // coarsest tier that still fits, so the whole project stays visible.
+        for (const tier of tiers) {
+          const base = baseValues[tier];
+          const scale = clampNumber(viewportWidth / (totalDays * base), GANTT_SCALE_MIN, GANTT_SCALE_MAX);
+
+          bestZoom = tier;
+          bestScale = scale;
+          if (scale > GANTT_SCALE_MIN) {
+            break;
+          }
+        }
+        message = `Fit to screen — ${Math.round(bestScale * 100)}% (${bestZoom}). Switched from ${currentZoom} so the whole project fits.`;
+      }
+
+      state.ui.ganttZoom = bestZoom;
+      state.ui.zoom = bestZoom;
+      state.ui.ganttScale = bestScale;
+      renderCurrentView();
+
+      // After re-render the chart is exactly viewport-wide, so no scroll needed,
+      // but reset scroll position in case rounding leaves a tiny overflow.
+      requestAnimationFrame(() => {
+        const fresh = document.querySelector(".gantt-right-scroll");
+        fresh?.scrollTo({ left: 0, behavior: "auto" });
+      });
+
+      showToast(message, "success");
     }
 
     function createGanttSettingsMenu() {
@@ -9663,6 +9869,26 @@
     wireToolbarActions();
     renderCurrentView();
     discoverLocalCsvFiles();
+
+    // Deep link: ?csv=<path-or-url> auto-loads a project at startup.
+    // Resolves relative paths against the page location, so the same param
+    // works for local folders, hosted files, or absolute URLs.
+    (async () => {
+      try {
+        const params = new URL(window.location.href).searchParams;
+        const csvParam = params.get("csv");
+        if (csvParam) {
+          const csvUrl = new URL(csvParam, window.location.href).href;
+          await loadProjectFromUrl(csvUrl, getFilenameFromUrl(csvUrl));
+        }
+        const viewParam = params.get("view");
+        if (viewParam && ["table", "gantt", "board", "timeline", "calendar", "dashboard"].includes(viewParam)) {
+          switchView(viewParam);
+        }
+      } catch (error) {
+        console.error("Startup CSV load failed:", error);
+      }
+    })();
 
     window.ProjectPlan = {
       CSV_COLUMNS,
