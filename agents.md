@@ -1,167 +1,47 @@
-# AGENTS.md
+# Agent Instructions
 
-## Project goal
+## Current Product
 
-Build a pure HTML/CSS/JavaScript project management web app that mimics core Microsoft Project-style planning features. The app must run locally in a browser and manage project plan data stored in CSV files.
+This repository contains a local, single-file CSV project management tool:
 
-## Core constraints
+- Product file: `project-plan-viewer.html`
+- Product documentation: `PROJECT_PLAN_VIEWER_PDD.md`
+- AI build prompt: `pm-tool-codex-prompt.md`
+- Sample data:
+  - `Project Plan Template.csv`
+  - `CutoverPlan_Template.csv`
 
-* Use plain HTML, CSS, and JavaScript only.
-* No backend server required for the main version.
-* No build system unless absolutely necessary.
-* Prefer a single-page app with separate files:
+The app is a browser-based Project Plan Viewer for project managers and cutover managers. It supports CSV import/export, Gantt, Table, Board, Timeline, Calendar, Dashboard, template generation, baseline, critical path, filters, task details, and local file save workflows.
 
-  * `index.html`
-  * `styles.css`
-  * `app.js`
-  * `sample-project.csv`
-  * `README.md`
-* The browser cannot silently overwrite local CSV files. Implement CSV import/export using file picker and download. If supported, optionally use File System Access API for “open/save” in Chromium browsers.
-* Keep code readable and heavily commented.
+## Source Of Truth
 
-## Data model
+Read `PROJECT_PLAN_VIEWER_PDD.md` before changing product behavior.
 
-Project CSV columns must include at least:
+The PDD is the product source of truth. Any product capability, workflow, CSV schema, data mapping, view behavior, or visible UI change must update `PROJECT_PLAN_VIEWER_PDD.md` in the same change set.
 
-* `id`
-* `name`
-* `level`
-* `type`
-* `status`
-* `duration`
-* `start_date`
-* `end_date`
-* `dependencies`
-* `owner`
-* `resources`
-* `percent_complete`
-* `priority`
-* `notes`
+If a change affects the instructions another AI agent would need to rebuild the same tool, update `pm-tool-codex-prompt.md` as well.
 
-Support extra unknown CSV columns without deleting them.
+## Implementation Constraints
 
-## Required views
+- Keep the application as a single self-contained HTML file.
+- Use embedded HTML, CSS, and vanilla JavaScript.
+- Do not add external JavaScript dependencies.
+- Do not reintroduce Excel/XLSX support; the app supports CSV only.
+- Preserve unknown CSV columns on import/export.
+- Do not add a backend, build system, database, authentication, telemetry, or cloud sync unless explicitly requested.
+- Keep the Enterprise Control Room visual direction: dense, calm, PM-oriented, and spreadsheet-precise.
 
-Implement these views:
+## Version Rule
 
-1. Task Table View
+Every time `project-plan-viewer.html` is changed, update the footer version in `YYYYMMDD` format.
 
-   * Editable spreadsheet-like grid.
-   * Add, delete, duplicate, indent, outdent, reorder tasks.
-   * Validate task IDs, dates, duration, and dependencies.
+Documentation-only changes do not require changing the HTML footer version.
 
-2. Gantt Chart View
+## Verification
 
-   * Timeline bars based on start and end date.
-   * Dependency lines or clear dependency indicators.
-   * Status/progress display.
-   * Zoom by day/week/month.
+Before finishing code changes:
 
-3. Kanban / Status View
-
-   * Columns for not started, in progress, completed, blocked.
-   * Drag tasks between statuses.
-
-4. Owner / Resource View
-
-   * Group tasks by owner and resources.
-   * Show workload summary.
-
-5. Calendar / Milestone View
-
-   * Show tasks and milestones by date.
-
-6. Dashboard View
-
-   * Total tasks.
-   * Completed / in-progress / not-started count.
-   * Overdue tasks.
-   * Upcoming tasks.
-   * Progress summary.
-
-## User roles
-
-Support two practical user modes:
-
-* Project Manager:
-
-  * Can edit all fields.
-  * Can add, delete, reorder, import, export, and recalculate.
-
-* Task Owner:
-
-  * Can update status, percent complete, notes, and actual dates.
-  * Should not accidentally change structure or dependencies.
-
-Use a simple UI toggle for role mode. Do not implement authentication.
-
-## Functional requirements
-
-* Import CSV.
-* Export CSV.
-* Create a new project from a sample template.
-* Auto-calculate end date from start date and duration where possible.
-* Detect dependency issues:
-
-  * Missing dependency IDs.
-  * Circular dependencies.
-  * Tasks starting before dependencies finish.
-* Search and filter tasks.
-* Sort by key fields.
-* Preserve hierarchy using the `level` field.
-* Support collapsible task groups.
-* Save draft data in `localStorage`.
-* Warn before losing unsaved changes.
-
-## UI requirements
-
-* Make the app professional and usable by project managers.
-* Use responsive layout.
-* Use accessible controls and semantic HTML.
-* Avoid heavy visual clutter.
-* Include keyboard-friendly table editing where practical.
-* Provide clear empty states and validation messages.
-
-## Implementation approach
-
-Build iteratively:
-
-1. Create the project scaffold and sample CSV.
-2. Implement CSV parser/stringifier.
-3. Implement internal task data model.
-4. Implement table view editing.
-5. Implement import/export.
-6. Implement dashboard metrics.
-7. Implement Gantt view.
-8. Implement Kanban view.
-9. Implement resource and calendar views.
-10. Add validation, localStorage autosave, and README.
-
-## Testing expectations
-
-Before finishing, verify:
-
-* App opens from `index.html`.
-* Sample CSV loads correctly.
-* Imported CSV can be edited and exported.
-* Exported CSV can be re-imported without losing data.
-* Gantt dates align with task start/end dates.
-* Dependency validation works.
-* Role toggle changes editing permissions.
-* No console errors in normal usage.
-
-## README requirements
-
-Create a README with:
-
-* What the app does.
-* How to open it.
-* Browser file read/write limitations.
-* CSV schema.
-* Sample workflow.
-* Known limitations.
-* Future enhancement ideas.
-
-## Definition of done
-
-The result is done when a user can open `index.html`, load or create a CSV-based project plan, edit it through multiple views, view a Gantt chart and dashboard, then export the updated project CSV.
+- Run a JavaScript syntax check by extracting the module script from `project-plan-viewer.html`.
+- Run `git diff --check`.
+- Smoke test the affected views in a browser when behavior or layout changes.
+- Confirm CSV import/export still preserves known and unknown columns when data behavior changes.

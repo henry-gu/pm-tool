@@ -1,469 +1,352 @@
-# Codex Command Prompts — Project Management Tool
+# AI Agent Build Prompt: Project Plan Viewer
 
-Use these prompts in sequence in **Codex Desktop** or **Codex CLI**.
-Each prompt is self-contained. Run them in order for best results.
-
----
-
-## Initial Setup Prompt (paste this first)
-
-```
-Read AGENTS.md thoroughly. You are building a pure HTML/CSS/JS project management 
-web application — a single file called index.html — that mimics Microsoft Project. 
-No external JS libraries. No build tools. No backend. CSV file for data storage.
-
-Before writing any code, confirm you understand:
-1. The five views required (Gantt, Table, Board, Timeline, Dashboard)
-2. The CSV column schema
-3. The file I/O strategy (File System Access API + fallback)
-4. The implementation order listed at the bottom of AGENTS.md
-
-Summarise the architecture in 10 bullet points, then wait for my go-ahead.
-```
+Use this prompt with another AI coding agent to build a tool equivalent to the current PM Tool Project Plan Viewer.
 
 ---
 
-## Step 1 — HTML Shell + CSS
+## Prompt
 
-```
-Following AGENTS.md, build Step 1: the HTML skeleton.
+You are a senior frontend engineer and product-minded implementation agent. Build a single-file browser application named `project-plan-viewer.html` for local CSV-based project plan management.
 
-Create index.html with:
-- The complete <head> with Inter font from Google Fonts and all CSS custom properties 
-  (colours, typography scale, spacing) defined as variables on :root
-- Top bar (48px, dark navy #1A1F2E) with: app logo/name "ProjectPlan", project title 
-  placeholder, and three buttons: Open, Save, Save As
-- Toolbar (40px, white) with: five view toggle buttons (Gantt/Table/Board/Timeline/Dashboard) 
-  as a pill group, a search input, a Filter button with badge, a "+ Add Task" button
-- Main content area (#main-content) that fills all remaining viewport height
-- Status bar (28px, #F0F2F5) showing task counts and filename
-- A toast notification container (fixed, bottom-right)
-- All CSS written in a single <style> tag — layout, component styles, status colours, 
-  priority colours as listed in AGENTS.md
+Before implementation, read and follow the product requirements in `PROJECT_PLAN_VIEWER_PDD.md`. Treat that PDD as the product source of truth. If you change any product behavior, visible UI, CSV schema, data mapping, or workflow, update `PROJECT_PLAN_VIEWER_PDD.md` in the same change set.
 
-Do not add any JavaScript yet. The page should render the chrome perfectly in a browser.
-```
+## Hard Constraints
 
----
+- Build one self-contained HTML file: `project-plan-viewer.html`.
+- Use embedded HTML, CSS, and vanilla JavaScript only.
+- Do not use external JavaScript dependencies.
+- Do not support Excel/XLSX; support CSV only.
+- Do not require a backend, database, build step, authentication, telemetry, or cloud service.
+- Preserve unknown CSV columns on import/export.
+- Any change to `project-plan-viewer.html` must update the footer version in `YYYYMMDD` format.
+- Keep the app suitable for local browser use.
 
-## Step 2 — CSV Parser & Data Model
+## Product Goal
 
-```
-Add to index.html — Step 2: CSV parser and data model (inside <script type="module">).
+Create a dense, calm, Microsoft Project-adjacent project plan viewer/editor for project managers and cutover managers. The app must open local CSV project plans, edit tasks, preserve source data, and present the same plan through Gantt, Table, Board, Timeline, Calendar, and Dashboard views.
+
+## Required Top-Level UI
+
+Build an enterprise control-room style interface:
+
+- Deep navy top rail.
+- White data surfaces.
+- Graphite text.
+- Cobalt primary actions.
+- Restrained borders/shadows.
+- Consistent 4-6px radii.
+- Compact, data-dense controls.
+
+Top-level controls:
+
+- Open CSV.
+- New Template.
+- Refresh.
+- Save.
+- Save As.
+- View tabs: Gantt, Table, Board, Timeline, Calendar, Dashboard.
+- Search.
+- Filter.
+- Add Task.
+- Footer status bar with filename, dirty state, task counts, version, and GitHub link `https://github.com/henry-gu/pm-tool`.
+
+On first load or browser refresh:
+
+- If possible, discover CSV files in the current directory and let the user choose one.
+- Always provide Open CSV.
+- Empty state must include Open CSV and New Template.
+- Support startup URL loading with `?csv=<path-or-url>`.
+- Support `?view=<view-name>` after startup CSV loading for valid views.
+
+## CSV Schema And Mapping
+
+Support these fields and aliases:
+
+| CSV Field | Required Behavior |
+| --- | --- |
+| `Task#` | Task identifier and display order. Recalculate after drag reorder. |
+| `Complete%` | Percent complete, parsed as 0-100. |
+| `Task Level` | `1` to `5` creates group/subgroup rows; blank creates a leaf task. |
+| `Task Name` | Main task label. |
+| `Status` | Supports `not_started`, `in_progress`, `completed`, `blocked`, `cancelled`, and friendly variants. |
+| `Duration` | Duration in days. |
+| `Start` | Current start date. |
+| `Finish` | Current finish date. |
+| `Baseline Start` | Optional baseline start. |
+| `Baseline Finish` | Optional baseline finish. |
+| `Baseline Duration` | Optional baseline duration. |
+| `Predecessors` | Comma-separated dependency task IDs. |
+| `Successors` | Comma-separated successor task IDs. |
+| `Constrain Type` | Constraint text, preserved and editable. |
+| `Resources` | Comma-separated responsible people. |
+| `Milestone` | Boolean milestone flag. |
+| `Comment/Notes` | Notes/comments shown in task details. |
+| `Product` | Optional product field. |
+| `Site`, `Site/Tag`, `Tag` | Optional site/tag field. |
+
+Also preserve and display unknown CSV columns in Table view.
+
+Date parsing:
+
+- Use the same parsing rules for Start, Finish, Baseline Start, and Baseline Finish.
+- Store and export stable date values suitable for CSV round trip.
+
+Group completion:
+
+`group completion = sum(leaf task duration * leaf task completion) / sum(leaf task duration)`
+
+Only leaf tasks count in this formula. Do not double count subgroup duration.
+
+Cancelled task behavior:
+
+- In Gantt, Table, and Board: grey text with strikethrough.
+- In Gantt: grey task bar.
+- In Timeline and Calendar: hide cancelled tasks.
+
+## Required Views
+
+### Gantt View
 
 Implement:
-1. parseCSV(text) → Task[] 
-   - Handles quoted fields (especially the dependencies field which has commas)
-   - Parses dependencies into string array, resources into string array
-   - Parses percent_complete as integer, duration_days as integer, milestone as boolean
-   - Adds computed fields: _depth (from dot count in task_id), _isGroup (task_level !== 'task'), 
-     _children (populated by buildTree()), _parent (parent task_id)
-
-2. serialiseCSV(tasks) → string
-   - Writes all columns in the exact order defined in AGENTS.md
-   - Properly quotes fields that contain commas (dependencies, resources)
-   - Outputs a header row
-
-3. buildTree(tasks) → tasks (with _children and _parent populated)
-
-4. The state object as defined in AGENTS.md
-
-Test with this inline sample (add as a JS const and run parseCSV on it, log to console):
-task_id,task_name,task_level,task_status,duration_days,start_date,end_date,dependencies,owner,resources,percent_complete,notes,priority,milestone
-1,Test Project,project,in_progress,30,2025-01-06,2025-02-04,,Alice,,50,,high,false
-1.1,Phase 1,group1,completed,14,2025-01-06,2025-01-19,,Alice,,100,,high,false
-1.1.1,Task A,task,completed,5,2025-01-06,2025-01-10,,Bob,"Bob,Carol",100,,medium,false
-1.1.2,Task B,task,in_progress,5,2025-01-13,2025-01-17,1.1.1,Alice,,60,,high,false
-```
-
----
-
-## Step 3 — File I/O
-
-```
-Add to index.html — Step 3: File I/O functions.
-
-Implement these functions:
-1. openFile()
-   - Try window.showOpenFilePicker with CSV filter
-   - On success: store fileHandle in state.project.fileHandle, read text, call parseCSV, 
-     store in state.project.tasks, call buildTree(), update state.project.filename, 
-     call renderCurrentView(), updateStatusBar()
-   - Fallback (if showOpenFilePicker not available): create hidden <input type="file"> 
-     accept=".csv", trigger click, read via FileReader
-
-2. saveFile()
-   - If fileHandle exists: get writable, write serialiseCSV(state.project.tasks), close, 
-     mark isDirty=false, showToast('Saved ✓', 'success')
-   - If no fileHandle: call saveFileAs()
-   - Fallback: trigger browser download of the CSV text as a .csv file
-
-3. saveFileAs()
-   - Try window.showSaveFilePicker with CSV filter, suggestedName = state.project.filename || 'project.csv'
-   - Store new fileHandle, then call saveFile()
-   - Fallback: download with prompt-style filename
-
-4. Wire up: Open button → openFile(), Save button → saveFile(), Save As → saveFileAs()
-5. Wire up: Ctrl+S → saveFile(), Ctrl+O → openFile()
-6. Show "● Unsaved changes" in status bar when isDirty is true
-
-Implement showToast(message, type) — appends a div to #toast-container, removes after 3s.
-```
-
----
-
-## Step 4 — Table View
-
-```
-Add to index.html — Step 4: Table View (the simplest full-data view).
-
-Implement renderTable(tasks, ui):
-- A full-width scrollable grid with sticky header
-- Columns (in order): Task ID, Task Name, Level, Status, Duration, Start Date, End Date, 
-  Dependencies, Owner, Resources, % Done, Priority, Milestone, Notes
-- task_name column: indent by _depth × 20px, show ▶/▼ chevron for group tasks
-- Row striping: alternating #F7F8FA / #FFFFFF
-- Status shown as a coloured pill badge (use --status-* colours)
-- Priority shown as a coloured dot + text
-- Milestone shown as ◆ if true
-- Double-click any cell (except task_id) → enter inline edit mode:
-  - Replaces cell content with appropriate input (text, number, date, select for status/priority)
-  - Enter or blur saves the value to state.project.tasks, marks isDirty=true, re-renders
-  - Escape cancels
-- Click any row → sets state.ui.selectedTaskId, highlights row, opens task editor panel (Step 5)
-- Column header click → sort by that column (toggle asc/desc)
-- + Add Task button in toolbar → appends a new blank task row, opens editor
-
-Wire up the Table view button to call switchView('table').
-Make switchView() replace #main-content children with the rendered view.
-```
-
----
-
-## Step 5 — Task Editor Side Panel
-
-```
-Add to index.html — Step 5: Task Editor side panel (reused by all views).
-
-Build a slide-in panel (#task-editor-panel):
-- Fixed position, right: 0, top: 0, height: 100vh, width: 380px
-- Starts off-screen: transform: translateX(100%)
-- Opens with class 'open' → transform: translateX(0), CSS transition 200ms ease
-- Has a close ✕ button (top-right) and a dark overlay behind it
-
-Panel contents (form-like layout, no <form> tag — use divs + buttons):
-- Header: "Edit Task" or "New Task" + task_id badge
-- Fields (each as a label + input pair):
-  - Task Name: text input
-  - Task Level: <select> with options (project/group1/group2/group3/task)
-  - Status: <select> with options + colour indicator
-  - Priority: <select> with colour indicator
-  - Owner: text input
-  - Resources: text input (comma-separated, shown as tag pills)
-  - Start Date: date input
-  - End Date: date input
-  - Duration: number input (auto-calculated when dates change, editable)
-  - % Complete: range slider 0-100 + numeric display
-  - Milestone: checkbox
-  - Dependencies: multi-select or tag input showing task_id + task_name
-  - Notes: textarea
-
-- "Save Changes" button (accent blue) → updates task in state.project.tasks, 
-  marks isDirty, closes panel, re-renders current view
-- "Delete Task" button (red, outline) → confirm dialog, removes task, re-renders
-- Auto-calculate: when start_date or end_date changes, recalculate duration_days
-- Show read-only computed fields for groups: "Children: X | Avg Complete: Y%"
-
-Implement openTaskEditor(taskId) and closeTaskEditor().
-```
-
----
-
-## Step 6 — Gantt Chart View
-
-```
-Add to index.html — Step 6: Gantt Chart View (most complex view).
-
-Implement renderGantt(tasks, ui):
-
-LEFT PANEL (#gantt-left, width 380px, fixed):
-- Sticky header row: Task ID (60px) | Task Name (flex) | Duration (60px) | Start (80px) | 
-  End (80px) | Owner (80px) | % (40px)
-- Each task row: 32px height, alternating stripe
-- task_name: indented by _depth × 20px, chevron ▶/▼ for groups (click to expand/collapse)
-- Collapsed groups hide all descendant rows
-- Status colour dot before task name
-- Click row → openTaskEditor(task.task_id)
-
-RIGHT PANEL (#gantt-right, flex 1, overflow-x: auto):
-- Header: time axis showing months/weeks based on ui.ganttZoom
-  - month zoom: show month names, with day numbers below
-  - week zoom: show week numbers and Mon-Sun
-  - quarter/year zoom: show quarters or months only
-- Today line: red vertical <div> at correct pixel offset
-- Task bars as <div> elements absolutely positioned:
-  - left = daysBetween(minDate, task.start_date) × pxPerDay
-  - width = task.duration_days × pxPerDay
-  - height: 18px, vertically centred in 32px row
-  - border-radius: 3px
-  - Colour by status (use --status-* colours)
-  - Groups: slightly darker, full row width from first to last child
-  - Milestones: render as ◆ diamond shape (rotated square div)
-  - Hover tooltip: task name, dates, owner, % complete
-  - % complete fill: darker shading on left portion of bar
-- Dependency arrows as SVG overlay:
-  - One <svg> element absolutely positioned covering the entire bars area
-  - For each dependency: draw an elbow path from end of predecessor bar to start of 
-    successor bar with a right-angle route
-  - Arrow colour: #9CA3AF, arrowhead marker
-- Critical path tasks: red outline on bar (2px solid #EF4444)
-
-SYNCHRONISATION:
-- left and right panels must scroll together vertically (sync scroll events)
-- Right panel scrolls independently horizontally
-
-ZOOM CONTROLS in toolbar when Gantt is active:
-- Four buttons: Week | Month | Quarter | Year
-- Update ui.ganttZoom and re-render
-
-Wire up: Gantt tab → switchView('gantt')
-Make 'gantt' the default view on app load (before any file is opened, show empty state message).
-```
-
----
-
-## Step 7 — Kanban Board View
-
-```
-Add to index.html — Step 7: Kanban Board View.
-
-Implement renderBoard(tasks, ui):
-- Show only leaf-level tasks (task_level === 'task' or tasks with no children)
-- Five columns: Not Started | In Progress | On Hold | Completed | Cancelled
-- Each column:
-  - Header: column name + task count badge
-  - Background: light tint of the status colour
-  - Scrollable vertically
-  - Drop target for drag-and-drop
-
-Each task card:
-- White background, 1px border (#E2E5EB), border-radius 8px
-- Left accent stripe (4px wide) coloured by priority
-- Content: task_id (small, muted), task_name (bold, 13px), owner (small, muted)
-- Progress bar: full-width, 4px height, green fill = percent_complete %
-- Priority badge: coloured pill (low/medium/high/critical)
-- Milestone indicator: ◆ if milestone=true
-- Click card → openTaskEditor(task.task_id)
-
-Drag-and-drop (HTML5 native):
-- draggable="true" on each card
-- dragstart: store task_id in dataTransfer
-- dragover on columns: preventDefault, add visual highlight
-- drop: update task.task_status to column's status, mark isDirty, re-render board
-
-Filter pills above board: one button per owner (dynamically generated from data).
-Click an owner to filter cards to that owner only. Active filter highlighted.
-```
-
----
-
-## Step 8 — Timeline / Roadmap View
-
-```
-Add to index.html — Step 8: Timeline / Roadmap (Swimlane) View.
-
-Implement renderTimeline(tasks, ui):
-- A swimlane chart grouped by either owner or task_level (toggle button in toolbar)
-- Top: time axis (same logic as Gantt, reuse the header code)
-- Each swimlane row:
-  - Row header (fixed left, 160px): owner name or level name
-  - Bars: same rendering as Gantt bars but more compact (height 14px)
-  - Multiple bars per swimlane (all tasks for that owner/level)
-  - Bars coloured by priority (not status, to differ from Gantt)
-  - Milestone diamonds rendered
-  - Hover tooltip: task name, status, dates
-
-Group-by toggle: "Group by Owner | Group by Level" — two buttons, active highlighted.
-Updates ui.timelineGroupBy and re-renders.
-
-Today line (same as Gantt).
-Zoom controls shared with Gantt (reuse ui.ganttZoom).
-
-Wire up: Timeline tab → switchView('timeline')
-```
-
----
-
-## Step 9 — Dashboard View
-
-```
-Add to index.html — Step 9: Dashboard / Summary View.
-
-Implement renderDashboard(tasks, ui):
-
-ROW 1 — Summary Cards (5 cards across):
-- Total Tasks (count of leaf tasks only)
-- Completed (count where status=completed)
-- In Progress (count where status=in_progress)  
-- Not Started (count where status=not_started)
-- Overdue (count where end_date < today AND status != completed AND status != cancelled)
-Each card: large number, label below, coloured icon/indicator, coloured left border
-
-ROW 2 — Progress + Key Stats (3 columns):
-- Overall % Complete: large donut chart (Canvas) showing weighted average by duration
-- Days Remaining: number of days from today to project end_date (from the root task)
-- On-time rate: % of completed tasks finished on or before end_date
-
-ROW 3 — Charts (2 columns):
-- Left: Vertical bar chart (Canvas): Tasks by Status — 5 bars, one per status, status colours
-- Right: Donut chart (Canvas): Tasks by Priority — 4 segments, priority colours, legend below
-
-ROW 4 — Tables (2 columns):
-- Left: "Overdue Tasks" table — task name, owner, end_date, days overdue (red)
-- Right: "Due This Week" table — task name, owner, end_date, status badge
-
-ROW 5 — Owner Workload Table (full width):
-- Columns: Owner | Total Tasks | Completed | In Progress | Not Started | Avg % Complete
-- One row per unique owner
-- % Complete shown as a mini inline progress bar
-
-Canvas chart helpers to implement:
-- drawVerticalBarChart(canvas, {labels, values, colours})
-- drawDonutChart(canvas, {segments: [{label, value, colour}]})
-
-Wire up: Dashboard tab → switchView('dashboard')
-```
-
----
-
-## Step 10 — Filtering, Search & Critical Path
-
-```
-Add to index.html — Step 10: Filtering, search, and critical path.
-
-SEARCH:
-- Search input in toolbar filters by task_name (case-insensitive substring match)
-- Updates ui.filters.search on input event
-- Applied in getFilteredTasks() before passing to any view renderer
-
-FILTER PANEL:
-- "⚙ Filter ▾" button toggles a dropdown panel below toolbar
-- Panel contains:
-  - Status: checkboxes for each status value
-  - Owner: checkboxes for each unique owner (dynamically generated)
-  - Priority: checkboxes for each priority value
-  - Date range: From / To date inputs
-  - Milestone only: checkbox
-  - "Clear all filters" link
-- Active filter count shown as a blue badge on the Filter button
-- All filters stored in ui.filters and applied in getFilteredTasks()
-
-getFilteredTasks():
-- Start with state.project.tasks
-- Apply search filter
-- Apply status, owner, priority, milestone filters
-- Apply date range filter (tasks overlapping the date range)
-- When a group task matches: show it (its children are separately filtered)
-- When a leaf task matches: also show its ancestor group tasks (so hierarchy is intact)
-- Return filtered + tree-consistent task list
-
-CRITICAL PATH:
-- Implement calculateCriticalPath(tasks):
-  - Build a dependency graph
-  - Forward pass: earliest start/end for each task
-  - Backward pass: latest start/end for each task  
-  - Tasks where slack = 0 are on the critical path
-  - Return Set of critical task_ids
-- In Gantt view: tasks on critical path get a red 2px border on their bar
-- In Table view: critical path tasks get a subtle red left border on the row
-
-Detect circular dependencies: if present, show a warning toast and skip critical path.
-```
-
----
-
-## Step 11 — Sample CSV + Final Polish
-
-```
-Do two things:
-
-1. CREATE sample_project.csv:
-Generate a realistic 28-task project CSV called "Website Redesign Project" with:
-- 1 root project task (task_id: 1)
-- 3 phase groups at group1 level: Discovery (1.1), Design (1.2), Development (1.3)
-- Each phase has 2 sub-groups at group2 level
-- Each sub-group has 3-4 leaf tasks
-- Start date: 2025-01-06, end date: ~2025-06-30
-- Statuses: Discovery phase fully completed, Design phase in progress (~60%), 
-  Development phase not started
-- 5 owners: Alice Chen, Bob Lee, Carol Wu, David Kim, Emma Singh
-- Sequential dependencies within phases, milestone tasks at end of each phase
-- Mix of priorities (2 critical, 6 high, 12 medium, 8 low)
-- 3 milestone tasks (end of each phase)
-- Realistic notes on some tasks
-
-2. FINAL POLISH for index.html:
-- Keyboard shortcuts: G/T/B/L/D for views, Ctrl+S, Ctrl+O, Ctrl+F, Escape
-- Empty state: when no file is open, show a centred empty-state message in #main-content 
-  with "Open a CSV file to get started" and a large Open File button
-- Loading state: brief "Loading..." text during CSV parse (for large files)
-- Error state: if CSV parse fails, show error toast with the row number
-- Confirm dialog before Delete Task
-- Responsive: at < 900px width, hide the Gantt left panel column labels that overflow
-- Page title: update <title> to show project name when a file is open
-- Favicon: use a simple SVG data URI of a Gantt bar icon
-- Print CSS: @media print — hide toolbar and top bar, print the current view
-
-Run a final self-review:
-- Open browser console — are there any errors?
-- Does Gantt row alignment (left panel vs right panel) look correct?
-- Do all 5 view tabs work?
-- Does save/open round-trip preserve all data?
-Report any issues found and fix them.
-```
-
----
-
-## Quick Single-Shot Prompt (Alternative)
-
-If you want Codex to build everything in one go (may require multiple completions):
-
-```
-Read AGENTS.md. Build the complete project management web app as a single index.html 
-file and a sample_project.csv. Follow the implementation order in AGENTS.md exactly 
-(Steps 1-13). The app must:
-
-1. Open and save CSV files via File System Access API (with <input> fallback)
-2. Render 5 views: Gantt chart, Table/spreadsheet, Kanban board, Timeline/swimlane, Dashboard
-3. Support inline editing, a task editor panel, drag-and-drop in Kanban
-4. Show dependency arrows and today-line in Gantt
-5. Calculate and highlight the critical path
-6. Provide search and multi-filter across all views
-7. Use zero external JS libraries
-
-Use the exact colour palette, typography, and layout spec in AGENTS.md.
-Start with the HTML skeleton, confirm it renders, then add JS module by module.
-Tell me when each step is complete before proceeding to the next.
-```
-
----
-
-## Tips for Using These Prompts in Codex Desktop
-
-1. **Place `AGENTS.md` in your project root** — Codex Desktop automatically reads it
-2. **Run prompts in order** — each step builds on the previous
-3. **After each step**, open `index.html` in Chrome and verify before continuing
-4. **If a step produces errors**, paste the console error back to Codex as a follow-up
-5. **Use Codex's "apply to file" feature** — responses will patch `index.html` directly
-6. **After Step 11**, do a final test: open `sample_project.csv`, check all 5 views, edit a task, save, re-open
-
-## Tips for Codex CLI
-
-```bash
-# Initialise project directory
-mkdir project-manager && cd project-manager
-# Place AGENTS.md here, then run:
-codex "Read AGENTS.md and build Step 1 — HTML skeleton with all CSS"
-codex "Add Step 2 — CSV parser and data model to index.html"
-# ... and so on
-```
+
+- Left task list and right schedule grid with perfect row alignment.
+- Sticky headers.
+- Resizable left columns.
+- Task indentation by Task Level.
+- Group/subgroup rows.
+- Collapse All and Expand All controls in the Task Name header.
+- Collapse All means show only group and subgroup rows; hide leaf tasks.
+- Expand All means show all rows.
+- Date zoom modes including Day, Week, Month, and broader ranges if useful.
+- Day and week labels use `MM/DD`; month labels use `YYYY/MM`.
+- Scale range from 2% to 100%.
+- Today button scrolls to today's date.
+- Fit button chooses an appropriate Gantt zoom and scale so the project timeline fits the visible viewport when possible.
+- Task bars with proportional completed and remaining segments.
+- Completed portion uses the stronger status color; remaining portion uses a lighter matching color.
+- Milestones render as diamond markers.
+- Baseline support through Gantt Settings.
+- Critical Path support through Gantt Settings.
+- Selected row background is light yellow.
+- Critical path must not mark group rows.
+- Resources may be hidden or shown as N/A for group/subgroup rows.
+- Hover highlights a task row.
+- Click task name to select task and open task details popup.
+- Click other task fields to select only.
+- Double-click task row/bar to open the task editor.
+- Drag tasks/groups to reorder and regroup; recalculate `Task#` after move.
+- Clear or handle sort/filter state safely before drag reorder.
+
+Baseline:
+
+- Show Baseline default is off.
+- If enabled, render thin slate-grey baseline ghost bars below or behind current bars.
+- Set Baseline copies each task's current Start, Finish, and Duration into baseline fields.
+- Set Baseline creates baseline CSV columns if missing, marks project dirty, and does not change current dates.
+- For groups, use existing baseline fields when present; otherwise compute baseline range from child leaf tasks.
+
+Critical path:
+
+- Provide a Critical Path toggle in Gantt Settings.
+- Use a clear orange visual treatment.
+- Do not mark group rows.
+
+### Table View
+
+Implement:
+
+- Spreadsheet-dense full-data view.
+- Sticky header.
+- Row striping.
+- Core columns plus baseline, Product, Site/Tag, and unknown columns.
+- Status as colored pill badge.
+- Priority as colored dot plus text when present.
+- Milestone as diamond marker.
+- Task name indentation by hierarchy.
+- Double-click editable cells for inline edit.
+- Enter or blur saves.
+- Escape cancels.
+- Header click sorts with asc/desc toggle.
+- Click task name to open task details popup.
+- Click other task fields to select only.
+- Drag reorder tasks/groups and recalculate `Task#`.
+
+### Board View
+
+Implement:
+
+- Compact status board.
+- Columns include not started, in progress, completed, blocked, and cancelled.
+- Drag cards between columns to update status.
+- Hover highlights task.
+- Click task name to open task details popup.
+- Click other fields to select only.
+- Cancelled cards use grey strikethrough text.
+
+### Timeline View
+
+Implement:
+
+- Non-cancelled task timeline.
+- Completed tasks use a distinct green/completed color.
+- Support grouping by resources or task level where useful.
+
+### Calendar View
+
+Implement:
+
+- Default range is 4 months.
+- Default mode is End Date Only.
+- Month and weekend backgrounds are visibly different.
+- Start and finish use different markers.
+- Completed tasks use a different color.
+- Cancelled tasks are hidden.
+- Drag start or finish marker to a new day.
+- Validate that start date cannot be after finish date and finish date cannot be before start date.
+- After confirmed drag update, mark project dirty and allow save to CSV.
+
+### Dashboard View
+
+Implement:
+
+- Scan-friendly KPI cards.
+- Status and priority summaries.
+- Overdue/upcoming lists where possible.
+- Keep cards compact and operational.
+
+## Filters
+
+Implement a filter panel with:
+
+- Text search.
+- Status.
+- Resources.
+- Priority when present.
+- Milestone Only.
+- Date range.
+- Product multi-select when product data exists.
+- Site/Tag multi-select when site/tag data exists.
+
+Milestone Only means tasks where the parsed `Milestone` value is true.
+
+Close the filter panel automatically when switching views.
+
+## Task Details And Editor
+
+Task details popup:
+
+- Opens when task name is clicked in Gantt, Table, or Board.
+- Must include Comment/Notes.
+- Must include Product and Site/Tag when available.
+- Should show key fields such as status, dates, duration, completion, milestone, resources, predecessors, successors, and constraint.
+
+Task editor:
+
+- Reusable editor for task fields.
+- Allows editing task name, task level, status, completion, milestone, duration, start, finish, baseline fields, resources, product, site/tag, dependencies, successors, constraint, and notes when applicable.
+- Keeps current dates separate from baseline dates.
+- Marks project dirty after save.
+
+## Template Generator
+
+Add New Template:
+
+- Top bar button.
+- Empty state entry next to Open CSV.
+- Modal with Project Plan and Cutover Plan options.
+- Actions: Create and Open, Download Only, Cancel.
+
+Project Plan fields:
+
+`Task#`, `Complete%`, `Task Level`, `Task Name`, `Status`, `Duration`, `Start`, `Finish`, `Predecessors`, `Successors`, `Constrain Type`, `Resources`, `Milestone`, `Comment/Notes`
+
+Cutover Plan fields:
+
+Project Plan fields plus `Site` and `Product`.
+
+Sample data must include:
+
+- Group and subgroup rows.
+- Leaf tasks.
+- Milestone.
+- Completed, in-progress, blocked, and not-started tasks.
+- Resources.
+- Notes/comments.
+- Site and product values for Cutover Plan.
+
+Create and Open behavior:
+
+- If current project has unsaved changes, confirm before replacing it.
+- Load the generated CSV into the app.
+- Clear file handle/source URL.
+- Mark project dirty.
+- Show a save reminder.
+
+## File Operations
+
+Open CSV:
+
+- Prefer browser File System Access API when available.
+- Fallback to file input.
+- Parse and render Gantt by default.
+
+Refresh:
+
+- Reread the already loaded CSV source when possible.
+- Show a useful message if refresh is unavailable.
+
+Save:
+
+- If a writable file handle exists, write to the same CSV.
+- Otherwise call Save As.
+
+Save As:
+
+- Prefer browser save picker when available.
+- Fallback to CSV download.
+
+Dirty state:
+
+- Any edit, drag reorder, baseline creation, calendar date change, template creation, or board status move marks the project dirty.
+- Warn before replacing unsaved work.
+
+## Responsive Behavior
+
+- Gantt, Timeline, and Calendar controls must remain usable on narrow browser widths.
+- Controls may wrap or scroll horizontally but must not clip labels or hide important actions.
+- Avoid text overlap.
+- Keep fixed-format UI elements dimensionally stable.
+
+## Test Plan
+
+Run these checks before finishing:
+
+1. JavaScript syntax check by extracting the module script from `project-plan-viewer.html`.
+2. `git diff --check`.
+3. Open `Project Plan Template.csv`.
+4. Verify Gantt, Table, Board, Timeline, Calendar, and Dashboard render.
+5. Open `CutoverPlan_Template.csv`.
+6. Verify Product and Site/Tag appear in Table, details, and filters.
+7. Verify `?csv=<path-or-url>` startup loading and `?view=<view-name>` switching.
+8. Create a Project Plan template and verify it loads immediately.
+9. Create a Cutover Plan template and verify Site/Product sample data.
+10. Toggle Show Baseline and Critical Path.
+11. Click Set Baseline, Save As, reopen exported CSV, and verify baseline fields load.
+12. Use Today and Fit in Gantt and verify scrolling/scaling behavior.
+13. Drag a Calendar start/finish marker and confirm date validation.
+14. Drag reorder tasks in Gantt and Table and confirm `Task#` is recalculated.
+15. Click task name in Gantt, Table, and Board and verify details popup includes Comment/Notes.
+16. Confirm cancelled tasks are hidden in Timeline/Calendar and grey/struck through in Gantt/Table/Board.
+17. Resize to narrow viewport and verify Gantt, Timeline, and Calendar controls remain usable.
+
+## Expected Output
+
+Deliver:
+
+- `project-plan-viewer.html`.
+- `PROJECT_PLAN_VIEWER_PDD.md` updated if any product behavior changed.
+- Sample CSV files:
+  - `Project Plan Template.csv`
+  - `CutoverPlan_Template.csv`
+
+Do not deliver a multi-file JavaScript app unless explicitly requested.
