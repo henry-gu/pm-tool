@@ -1,10 +1,11 @@
 # Project Plan Viewer PDD
 
 Status: Shipped, continuous iteration  
-Document version: 20260711  
+Document version: 20260809
 Product file: `project-plan-viewer.html`  
 Primary data format: CSV  
 Repository: https://github.com/henry-gu/pm-tool
+License: MIT
 
 ## 1. Document Control
 
@@ -14,7 +15,7 @@ Maintenance rule:
 
 - Any product capability, workflow, CSV schema, data mapping, view behavior, or visible UI change must update this PDD in the same change set.
 - Any change to `project-plan-viewer.html` must also update the footer version in `YYYYMMDD` format.
-- The AI agent build prompt in `pm-tool-codex-prompt.md` should be kept aligned when product behavior changes.
+- The AI agent build prompt in `docs/AI_AGENT_BUILD_PROMPT.md` should be kept aligned when product behavior changes.
 
 ## 2. Problem And Why Now
 
@@ -36,7 +37,9 @@ Project Plan Viewer solves this by providing a single-file browser application t
 - CSV import and export preserve known fields and unknown extra columns.
 - Task edits, drag reorder, calendar date changes, baseline creation, and template generation mark the project dirty and can be saved back to CSV.
 - Gantt rows, task bars, filters, settings, and responsive toolbar controls remain usable on desktop and narrower browser widths.
-- Cancelled tasks, milestones, critical path, baseline, product, site/tag, resources, and comment/notes display consistently in the views where they apply.
+- Cancelled tasks, milestones, baseline, product, site/tag, resources, and comment/notes display consistently in the views where they apply.
+- The outer page shell does not scroll during normal use; each active view owns its visible-area vertical and horizontal scrolling.
+- View scrollbars appear only when rendered content exceeds the active view's available browser width or height.
 
 ## 5. Personas
 
@@ -68,7 +71,7 @@ In scope:
 - CSV schema mapping for project plan and cutover plan files.
 - Unknown CSV column preservation and display in Table view.
 - Product and Site/Tag support across task details and filters.
-- Baseline, critical path, milestone, cancelled task, resources, comment/notes, and task hierarchy support.
+- Baseline, milestone, cancelled task, resources, comment/notes, and task hierarchy support.
 
 Out of scope:
 
@@ -100,8 +103,9 @@ Core supported columns:
 | `Baseline Duration` | Baseline duration | Optional. Can be imported or created by Set Baseline. |
 | `Predecessors` | Dependency IDs | Comma-separated list. |
 | `Successors` | Successor IDs | Comma-separated list. |
-| `Constrain Type` | Scheduling constraint | Preserved and editable. |
+| `Constrain Type` | Scheduling constraint | Defaults to `As Soon As Possible` when blank; editable through a dropdown with standard and existing CSV values. |
 | `Resources` | Responsible people | Comma-separated list. Hidden for group rows in some views. |
+| `Priority` | Priority level | Supports low, medium, high, and critical with friendly aliases normalized on import. |
 | `Milestone` | Milestone flag | True values render milestone markers and support milestone filtering. |
 | `Comment/Notes` | Task notes | Shown in task details and selected task notes panels. |
 | `Site` / `Site/Tag` / `Tag` | Site or tag grouping | Displayed in task details and filterable. |
@@ -136,8 +140,9 @@ Cancelled task rule:
 Open CSV:
 
 1. User clicks Open CSV.
-2. Browser file picker opens a CSV file.
-3. Application parses data, maps known columns, preserves unknown columns, builds hierarchy, and renders Gantt by default.
+2. If the current project has unsaved changes, the application asks for confirmation before replacing it.
+3. Browser file picker opens a CSV file.
+4. Application parses data, maps known columns, preserves unknown columns, builds hierarchy, and renders Gantt by default.
 
 Startup URL loading:
 
@@ -150,13 +155,33 @@ Refresh CSV:
 1. User clicks Refresh after a CSV has been loaded.
 2. Application rereads the same file or source when browser permissions allow it.
 3. Current view refreshes from the latest CSV content.
+4. If the CSV was opened through browser file-input fallback, Refresh must not pretend to reread disk changes; the user should reopen the CSV.
 
 Save CSV:
 
 1. User edits data.
 2. Project is marked dirty.
-3. User clicks Save or Save As.
-4. Application serializes current tasks and preserved columns back to CSV.
+3. If the current CSV was opened with a writable file handle, task editor Save Changes writes back to the same CSV immediately.
+4. Gantt date drag and Calendar date drag also write back immediately when a writable file handle exists.
+5. If the current source is URL-loaded or browser file-input only, the project remains dirty and the user must click Save or Save As.
+6. Application serializes current tasks and preserved columns back to CSV.
+
+Predecessor date correction:
+
+- A task with predecessors cannot start before all predecessor tasks finish.
+- The enforced default is finish-to-start: task `Start` is corrected to the day after the latest predecessor `Finish`.
+- When Start is corrected, Finish moves by the same duration so the task length is preserved.
+- The correction applies to Gantt date drag, Calendar date drag, and task editor saves.
+- Corrected dates are saved immediately when the current CSV is writable; otherwise they remain dirty until Save or Save As.
+
+Group rollup:
+
+- Non-leaf/group task `Start`, `Finish`, and `Duration` are calculated from descendant leaf tasks.
+- Group `Start` is the earliest leaf task start.
+- Group `Finish` is the latest leaf task finish.
+- Group `Duration` is the inclusive calendar-day span between calculated group start and finish.
+- Group `% Complete` uses the existing leaf duration weighted formula.
+- Calculated group values override inconsistent group values from the source CSV on save/export.
 
 Create New Template:
 
@@ -169,8 +194,22 @@ Task selection and details:
 
 1. Hovering over a task row/card highlights it.
 2. Clicking a task field selects the task.
-3. Clicking task name selects the task and opens a detail popup including comment/notes, product, and site/tag when present.
-4. Double-clicking a Gantt task or editable table cell opens editing behavior appropriate to that view.
+3. In Gantt, Table, Board, and Calendar, clicking task name or task chip also selects only and must not open a summary/details popup.
+4. Double-clicking a task in Gantt, Table, Board, or Calendar opens the shared task editor.
+
+Task editor:
+
+- Opens as a right-side panel so users keep Gantt/Table/Board context.
+- Uses a fixed top area with aligned controls: Task Name and compact Task Level on the same row, with Status and % Complete adjacent for fast progress updates.
+- When Status is set to `not_started`, % Complete becomes `0`; when Status is set to `completed`, % Complete becomes `100`.
+- Groups fields into clear sections: Schedule, Ownership, Dependencies, Notes, and Baseline.
+- Keeps Constrain Type as a dropdown with `As Soon As Possible`, `No Earlier Than`, and other existing imported values.
+- Ownership fields align in a consistent three-column grid for Resources, Site/Tag, and Product when present.
+- Keeps Baseline collapsed by default at the end of the editor because it is a reference field group, not the primary edit path.
+- For group tasks, Start, Finish, Duration, and % Complete are read-only rollup values calculated from leaf tasks.
+- Keeps Save, Cancel, and Delete visible in a fixed bottom action bar.
+- Saves must reject invalid current or baseline date ranges.
+- The editor must remain usable on narrow screens by stacking fields without clipping controls.
 
 ## 9. View Requirements
 
@@ -183,38 +222,51 @@ Required behavior:
 - Left task list and right schedule grid must remain row-aligned.
 - Task rows use `Task Level` for indentation.
 - Group rows summarize child leaf tasks and can be collapsed/expanded.
+- Group/category rows use a subtle blue-tinted row background and accent so they are visually distinct from neutral leaf task rows.
 - Task bars show completed and remaining portions proportionally.
+- Leaf task bars can be dragged in Gantt: left edge adjusts Start, right edge adjusts Finish, and dragging the middle moves the whole date range.
+- Group task bars are not directly date-editable because group dates are calculated from leaf tasks.
 - Incomplete portion uses a lighter version of the status color; completed portion remains darker.
 - Day and week date labels use `MM/DD`; month labels use `YYYY/MM`.
 - Scale supports 2% to 100%.
-- Today button scrolls the timeline to the current date.
-- Fit button chooses an appropriate Gantt zoom and scale so the visible timeline fits the current viewport when possible.
-- Critical Path and Baseline controls live in Gantt Settings.
-- Critical path is off/on by user setting and must not mark group rows.
-- Critical path tasks use the selected orange visual treatment without affecting non-critical tasks.
+- Today button scrolls the Gantt schedule grid to the current date.
+- Fit button chooses an appropriate Gantt zoom and scale so the visible schedule grid fits the current viewport when possible.
+- Baseline controls live in Gantt Settings.
 - Show Baseline is off by default.
 - Baseline renders as a thin slate-grey ghost bar below or behind the current task bar.
 - Set Baseline copies current Start, Finish, and Duration to baseline fields for all tasks.
+- The Gantt `Task#` column is compact, and its header label may be hidden to save width while retaining task IDs in rows.
+- Collapse All and Expand All use a compact `-` / `+` icon segmented control in the Task Name header with tooltip and accessible labels.
 - Selected rows use a light yellow background.
-- Clicking task name opens the task detail popup; clicking elsewhere selects only.
-- Double-click opens task editor.
+- Horizontal and vertical scrollbars are shown only when task rows or schedule content exceed the visible Gantt viewport.
+- Single-clicking any task field, including task name, selects/highlights only and must not open a summary/details popup.
+- Double-click opens the editable task editor.
 - Drag reorder supports moving tasks and groups, then recalculates `Task#`.
 
 ### 9.2 Table View
 
-Purpose: spreadsheet-dense full data inspection and editing.
+Purpose: spreadsheet-dense full data inspection with controlled task editing through the shared task editor.
 
 Required behavior:
 
-- Shows core columns plus optional Product, Site/Tag, baseline fields, and unknown CSV columns.
+- Column order prioritizes the same schedule flow as Gantt: compact unlabeled `Task#`, `Task Name`, `Status`, `Complete%`, `Duration`, `Start`, `Finish`, baseline columns when enabled, `Predecessors`, `Successors`, `Resources`, `Site/Tag`, `Product`, `Priority`, `Milestone`, `Comment/Notes`, `Constrain Type`, then unknown CSV columns.
+- `Task Level` is not shown as a separate Table column; hierarchy is visible through task-name indentation and remains editable in the task editor.
+- Users can drag table column headers to reorder visible columns during the session.
+- Table header clicks do not sort; the header interaction is reserved for column reorder and resize.
+- Shows optional Product and Site/Tag columns when source data contains those fields.
+- Preserves and displays unknown CSV columns.
+- Baseline columns are hidden by default and can be shown or hidden through Table Settings.
 - Sticky headers and row striping support large plans.
-- Double-click editable cells to edit inline.
-- Enter or blur saves; Escape cancels.
+- Group/category rows use the same subtle blue-tinted treatment as Gantt; leaf task rows keep neutral spreadsheet striping.
+- Double-clicking a table record opens the same task editor used by Gantt.
+- Task editor saves must reject invalid current or baseline date ranges.
 - Status uses colored pill badges.
 - Priority uses colored dot plus text when present.
 - Milestone shows a diamond marker.
+- Table remains a full-data view and must not inherit Gantt Collapse All group-only state.
 - Drag reorder supports moving tasks and groups, then recalculates `Task#`.
-- Clicking task name opens the task detail popup; clicking elsewhere selects only.
+- Single-clicking any task field, including task name, selects/highlights only and must not open a summary/details popup.
+- Double-click opens the editable task editor.
 - Cancelled tasks use grey strikethrough text.
 
 ### 9.3 Board View
@@ -226,7 +278,8 @@ Required behavior:
 - Shows compact status columns including blocked and cancelled.
 - Cards are dense operational cards, not decorative marketing cards.
 - Dragging cards between status columns updates task status and marks the project dirty.
-- Clicking task name opens the task detail popup; clicking elsewhere selects only.
+- Single-clicking any task field, including task name, selects/highlights only and must not open a summary/details popup.
+- Double-click opens the editable task editor.
 - Cancelled tasks use grey strikethrough text.
 
 ### 9.4 Timeline View
@@ -238,6 +291,9 @@ Required behavior:
 - Shows non-cancelled tasks over time.
 - Completed tasks use a distinct completed color such as green.
 - Supports grouping by resources or task level where available.
+- Uses the same schedule zoom controls as Gantt: Day, Week, Month, Quarter, Year, and Scale from 2% to 100%.
+- Provides Fit and Today controls with the same behavior as Gantt, using the visible Timeline viewport.
+- Uses the same internal scrollbar model as Gantt: left lane labels and right schedule content stay vertically synchronized, and horizontal/vertical scrollbars appear only inside the active Timeline viewport when content overflows.
 
 ### 9.5 Calendar View
 
@@ -251,18 +307,24 @@ Required behavior:
 - Task start and finish dates use different markers.
 - Cancelled tasks are hidden.
 - Completed tasks use a distinct completed color.
+- Single-clicking a calendar task chip selects/highlights only and must not open a summary/details popup.
+- Double-clicking a calendar task chip opens the editable task editor.
 - Dragging task start or finish markers updates the matching date after validation.
 - Start date cannot be moved after finish date; finish date cannot be moved before start date.
 - Date changes mark the project dirty and can be saved to CSV.
 
 ### 9.6 Dashboard View
 
-Purpose: quick health summary.
+Purpose: PM control-room summary for daily project review.
 
 Required behavior:
 
-- Shows KPI cards and scan-friendly charts/lists.
-- Summarizes total tasks, completed, in progress, not started, overdue, status mix, and priority mix where data exists.
+- Shows a project health panel with weighted completion, planned pace, finish date, days remaining, and risk counts.
+- Uses leaf tasks for completion, status, resource, and risk summaries so group rows do not double-count work.
+- Shows compact KPI cards for total tasks, completed, in progress, blocked, due soon, overdue, and milestones.
+- Shows a status mix bar, schedule risk queue, next-14-day finishing tasks, resource load, and priority exposure.
+- Treats overdue and blocked unfinished leaf tasks as the highest-priority Dashboard information.
+- Does not use misleading percentage labels for categorical charts such as priority mix.
 - Must remain work-focused and compact.
 
 ## 10. Filtering And Search
@@ -375,12 +437,17 @@ Sample data must include:
 - Opening `CutoverPlan_Template.csv` renders Site/Product in Table, details, and filters.
 - Saving and reopening a CSV preserves known and unknown columns.
 - Gantt Collapse All shows only group and subgroup rows; Expand All restores all rows.
-- Gantt Today scrolls the timeline to today's date.
+- Gantt and Timeline Today scroll their schedule grids to today's date.
+- Gantt and Table visually distinguish group/category rows from leaf task rows.
 - Gantt baseline is hidden by default and appears only when Show Baseline is enabled.
 - Set Baseline creates baseline columns when missing and keeps current dates separate from baseline dates.
-- Critical Path does not mark group rows.
 - Calendar hides cancelled tasks and supports validated drag updates for start/finish markers.
-- Table, Gantt, and Board show notes/comments in task details when task name is clicked.
+- Table double-click opens the shared task editor, and task editor saves reject Start after Finish and Baseline Start after Baseline Finish.
+- Table Settings can show or hide Baseline Start, Baseline Finish, and Baseline Duration columns.
+- Opening or selecting another CSV confirms before discarding unsaved work.
+- Refresh is disabled or warns when the current source is only a browser file-input snapshot.
+- Gantt, Table, Board, and Calendar single-click selects/highlights only; double-click opens the editable task editor.
+- Main view scrollbars auto-hide when content fits and reappear inside the active view's visible area when browser resize or rendered content creates overflow.
 - Product and Site/Tag filters support multiple selected values.
 - Any future product change updates this PDD.
 
