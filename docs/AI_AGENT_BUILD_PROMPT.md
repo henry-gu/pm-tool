@@ -119,6 +119,7 @@ Implement:
 - Collapse All and Expand All controls in the Task Name header.
 - Collapse All means show only group and subgroup rows; hide leaf tasks.
 - Expand All means show all rows.
+- In Collapse All mode, toggling one group/category expands or collapses only that group's descendant task subtree and must not expand the full task list.
 - Date zoom modes including Day, Week, Month, and broader ranges if useful.
 - Day and week labels use `MM/DD`; month labels use `YYYY/MM`.
 - Scale range from 2% to 100%.
@@ -140,6 +141,7 @@ Implement:
 - Do not open a summary/details popup from Gantt single-click.
 - Double-click task row/bar to open the editable task editor.
 - Drag tasks/groups to reorder and regroup; recalculate `Task#` after move.
+- When a row is selected in Gantt, Add Task inserts the new task immediately below the selected row and recalculates `Task#`.
 - Clear or handle sort/filter state safely before drag reorder.
 
 Baseline:
@@ -174,6 +176,7 @@ Implement:
 - Single-click any task field, including task name, to select/highlight only.
 - Do not open a summary/details popup from Table single-click.
 - Drag reorder tasks/groups and recalculate `Task#`.
+- When a row is selected in Table, Add Task inserts the new task immediately below the selected row and recalculates `Task#`.
 - Do not let Gantt Collapse All or group-only state hide rows in Table view.
 
 ### Board View

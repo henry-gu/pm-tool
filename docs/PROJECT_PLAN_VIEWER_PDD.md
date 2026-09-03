@@ -1,7 +1,7 @@
 # Project Plan Viewer PDD
 
 Status: Shipped, continuous iteration  
-Document version: 20260809
+Document version: 20260827
 Product file: `project-plan-viewer.html`  
 Primary data format: CSV  
 Repository: https://github.com/henry-gu/pm-tool
@@ -122,6 +122,7 @@ Task hierarchy rules:
 - A blank `Task Level` creates a leaf task under the latest applicable group.
 - Collapse All in Gantt hides leaf tasks and shows only group and subgroup rows.
 - Expand All in Gantt shows all rows.
+- In Collapse All mode, toggling a single group/category expands or collapses only that group's descendant task subtree; it must not expand the entire task list.
 
 Group completion rule:
 
@@ -190,6 +191,14 @@ Create New Template:
 3. User chooses Create and Open or Download Only.
 4. Create and Open loads the generated CSV into the app, clears any source file handle, marks the project dirty, and prompts the user to save.
 
+Add Task:
+
+1. When the current view is Gantt or Table and a task row is selected, Add Task inserts the new task immediately after the selected row.
+2. When no task row is selected, or when the current view is Board, Timeline, Calendar, or Dashboard, Add Task appends through the existing table-entry workflow.
+3. After insertion, Task# values and dependency references are recalculated.
+4. The new task becomes selected and opens in the shared task editor.
+5. If the selected row is a group/category, the inserted task is revealed under that group.
+
 Task selection and details:
 
 1. Hovering over a task row/card highlights it.
@@ -237,11 +246,13 @@ Required behavior:
 - Set Baseline copies current Start, Finish, and Duration to baseline fields for all tasks.
 - The Gantt `Task#` column is compact, and its header label may be hidden to save width while retaining task IDs in rows.
 - Collapse All and Expand All use a compact `-` / `+` icon segmented control in the Task Name header with tooltip and accessible labels.
+- In Collapse All mode, expanding one group/category reveals only that group's descendant task subtree while other groups remain collapsed.
 - Selected rows use a light yellow background.
 - Horizontal and vertical scrollbars are shown only when task rows or schedule content exceed the visible Gantt viewport.
 - Single-clicking any task field, including task name, selects/highlights only and must not open a summary/details popup.
 - Double-click opens the editable task editor.
 - Drag reorder supports moving tasks and groups, then recalculates `Task#`.
+- Add Task inserts below the selected Gantt row when a row is selected.
 
 ### 9.2 Table View
 
@@ -265,6 +276,7 @@ Required behavior:
 - Milestone shows a diamond marker.
 - Table remains a full-data view and must not inherit Gantt Collapse All group-only state.
 - Drag reorder supports moving tasks and groups, then recalculates `Task#`.
+- Add Task inserts below the selected table row when a row is selected.
 - Single-clicking any task field, including task name, selects/highlights only and must not open a summary/details popup.
 - Double-click opens the editable task editor.
 - Cancelled tasks use grey strikethrough text.
@@ -437,6 +449,8 @@ Sample data must include:
 - Opening `CutoverPlan_Template.csv` renders Site/Product in Table, details, and filters.
 - Saving and reopening a CSV preserves known and unknown columns.
 - Gantt Collapse All shows only group and subgroup rows; Expand All restores all rows.
+- In Gantt Collapse All mode, expanding one group shows only that group's descendant task subtree and does not expand all other tasks.
+- In Gantt and Table, Add Task inserts the new task immediately below the selected row and recalculates Task#.
 - Gantt and Timeline Today scroll their schedule grids to today's date.
 - Gantt and Table visually distinguish group/category rows from leaf task rows.
 - Gantt baseline is hidden by default and appears only when Show Baseline is enabled.

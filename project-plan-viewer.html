@@ -3667,7 +3667,7 @@
         <span class="status-separator" aria-hidden="true"></span>
         <a class="status-item status-link" href="https://github.com/henry-gu/pm-tool" target="_blank" rel="noopener noreferrer">GitHub</a>
         <span class="status-separator" aria-hidden="true"></span>
-        <span class="status-item status-version">Version: 20260810</span>
+        <span class="status-item status-version">Version: 20260827</span>
       </div>
     </footer>
   </div>
@@ -3787,6 +3787,7 @@
         },
         collapsedTaskIds: new Set(),
         ganttGroupsOnly: false,
+        ganttGroupsOnlyExpandedIds: new Set(),
         filterPanelOpen: false,
         boardOwnerFilter: "",
         timelineGroupBy: "owner",
@@ -4981,6 +4982,7 @@
         state.ui.selectedTaskId = null;
         state.ui.collapsedTaskIds.clear();
         state.ui.ganttGroupsOnly = false;
+        state.ui.ganttGroupsOnlyExpandedIds.clear();
         state.ui.calendarDate = "";
 
         closeTaskEditor();
@@ -5585,6 +5587,7 @@
       closeFilterPanel();
       if (viewName !== "gantt") {
         state.ui.ganttGroupsOnly = false;
+        state.ui.ganttGroupsOnlyExpandedIds.clear();
       }
       state.ui.currentView = viewName;
       renderCurrentView();
@@ -6221,7 +6224,7 @@
       const wrapper = document.createElement("span");
       const dot = document.createElement("span");
       const text = document.createElement("span");
-      const isCollapsed = state.ui.collapsedTaskIds.has(task.task_id);
+      const isCollapsed = isGanttTaskCollapsed(task);
       // 0% (rolled-up for groups, direct for tasks) renders the name in a muted
       // tone so not-yet-started work reads as lighter/quieter at a glance.
       const isZeroProgress = !isTaskCancelled(task) && getTaskPercentComplete(task) <= 0;
@@ -8040,7 +8043,7 @@
     function renderTaskNameCell(task) {
       const wrapper = document.createElement("div");
       const text = document.createElement("span");
-      const isCollapsed = state.ui.collapsedTaskIds.has(task.task_id);
+      const isCollapsed = isGanttTaskCollapsed(task);
       const isZeroProgress = !isTaskCancelled(task) && getTaskPercentComplete(task) <= 0;
 
       wrapper.className = "task-name-content";
@@ -8237,6 +8240,7 @@
       state.ui.selectedTaskId = findTaskById(state.ui.selectedTaskId)?.task_id || block[0]?.task_id || null;
       if (intent === "inside") {
         state.ui.collapsedTaskIds.delete(targetTask.task_id);
+        state.ui.ganttGroupsOnlyExpandedIds.add(targetTask.task_id);
       }
       markProjectDirty();
       renderCurrentView();
@@ -8324,6 +8328,7 @@
       const idMap = new Map();
       const previousSelectedTaskId = state.ui.selectedTaskId;
       const previousCollapsedIds = new Set(state.ui.collapsedTaskIds);
+      const previousGroupsOnlyExpandedIds = new Set(state.ui.ganttGroupsOnlyExpandedIds);
 
       state.project.tasks.forEach((task, index) => {
         idMap.set(task.task_id, String(index + 1));
@@ -8339,6 +8344,9 @@
       state.ui.selectedTaskId = idMap.get(previousSelectedTaskId) || previousSelectedTaskId;
       state.ui.collapsedTaskIds = new Set(
         [...previousCollapsedIds].map((taskId) => idMap.get(taskId) || taskId)
+      );
+      state.ui.ganttGroupsOnlyExpandedIds = new Set(
+        [...previousGroupsOnlyExpandedIds].map((taskId) => idMap.get(taskId) || taskId)
       );
     }
 
@@ -8554,7 +8562,7 @@
       let guard = 0;
 
       if (state.ui.ganttGroupsOnly && !task._isGroup) {
-        return false;
+        return Boolean(task._parent && state.ui.ganttGroupsOnlyExpandedIds.has(task._parent));
       }
 
       while (parentId && guard < 1000) {
@@ -8568,6 +8576,18 @@
       }
 
       return true;
+    }
+
+    function isGanttTaskCollapsed(task) {
+      if (!task?._isGroup) {
+        return false;
+      }
+
+      if (state.ui.ganttGroupsOnly) {
+        return !state.ui.ganttGroupsOnlyExpandedIds.has(task.task_id);
+      }
+
+      return state.ui.collapsedTaskIds.has(task.task_id);
     }
 
     function taskMatchesSearch(task, searchTerm) {
@@ -9003,6 +9023,20 @@
     }
 
     function toggleTaskCollapse(taskId) {
+      if (state.ui.ganttGroupsOnly) {
+        const task = findTaskById(taskId);
+        const groupIds = getTaskSubtreeGroupIds(task);
+
+        if (state.ui.ganttGroupsOnlyExpandedIds.has(taskId)) {
+          groupIds.forEach((groupId) => state.ui.ganttGroupsOnlyExpandedIds.delete(groupId));
+        } else {
+          groupIds.forEach((groupId) => state.ui.ganttGroupsOnlyExpandedIds.add(groupId));
+        }
+
+        renderCurrentView();
+        return;
+      }
+
       state.ui.ganttGroupsOnly = false;
       if (state.ui.collapsedTaskIds.has(taskId)) {
         state.ui.collapsedTaskIds.delete(taskId);
@@ -9011,6 +9045,25 @@
       }
 
       renderCurrentView();
+    }
+
+    function getTaskSubtreeGroupIds(task) {
+      const ids = [];
+
+      if (!task?._isGroup) {
+        return ids;
+      }
+
+      const visit = (node) => {
+        if (node._isGroup) {
+          ids.push(node.task_id);
+        }
+
+        (node._children || []).forEach(visit);
+      };
+
+      visit(task);
+      return ids;
     }
 
     function getCollapsibleGanttGroupIds() {
@@ -9026,12 +9079,14 @@
     function collapseAllGanttGroups() {
       state.ui.ganttGroupsOnly = true;
       state.ui.collapsedTaskIds.clear();
+      state.ui.ganttGroupsOnlyExpandedIds.clear();
       renderCurrentView();
     }
 
     function expandAllGanttGroups() {
       state.ui.ganttGroupsOnly = false;
       state.ui.collapsedTaskIds.clear();
+      state.ui.ganttGroupsOnlyExpandedIds.clear();
       renderCurrentView();
     }
 
@@ -9080,14 +9135,39 @@
 
     function addBlankTask() {
       const task = createBlankTask();
+      const shouldInsertAfterSelection = ["gantt", "table"].includes(state.ui.currentView);
+      const selectedTask = shouldInsertAfterSelection ? findTaskById(state.ui.selectedTaskId) : null;
+      const insertIndex = selectedTask ? getTaskRowInsertIndexAfter(selectedTask) : state.project.tasks.length;
+      const previousView = state.ui.currentView;
 
-      state.project.tasks.push(task);
+      state.project.tasks = [
+        ...state.project.tasks.slice(0, insertIndex),
+        task,
+        ...state.project.tasks.slice(insertIndex)
+      ];
       state.project.tasks = buildTree(state.project.tasks);
-      state.ui.currentView = "table";
       state.ui.selectedTaskId = task.task_id;
+      renumberTasksAndReferences();
+      state.project.tasks = buildTree(state.project.tasks);
+
+      if (selectedTask?._isGroup) {
+        state.ui.collapsedTaskIds.delete(selectedTask.task_id);
+        state.ui.ganttGroupsOnlyExpandedIds.add(selectedTask.task_id);
+      }
+
+      if (!["gantt", "table"].includes(previousView)) {
+        state.ui.currentView = "table";
+      }
+
       markProjectDirty();
       renderCurrentView();
-      openTaskEditor(task.task_id);
+      openTaskEditor(state.ui.selectedTaskId);
+    }
+
+    function getTaskRowInsertIndexAfter(task) {
+      const index = state.project.tasks.findIndex((item) => item.task_id === task.task_id);
+
+      return index === -1 ? state.project.tasks.length : index + 1;
     }
 
     function createBlankTask() {
