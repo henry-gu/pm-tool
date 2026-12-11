@@ -54,7 +54,7 @@ Let users freely drag the divider between the Gantt task list (left) and the Gan
 
 ## Responsive behavior
 
-- At the existing `@media (max-width: 900px)` breakpoint, disable the pane splitter (or keep a fixed narrow left width) so this feature does not fight the current mobile layout.
+- At the existing `@media (max-width: 900px)` breakpoint, hide/disable the pane splitter and keep the current fixed narrow left layout so this feature does not fight mobile styles.
 
 ## Out of scope
 
